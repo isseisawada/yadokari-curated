@@ -134,6 +134,12 @@ def generate(config: Config, row: Row, client=None, direction: str = "") -> Draf
             max_tokens=d.max_tokens, effort=d.effort, fallbacks=d.fallbacks,
         )
         parts = DraftParts.from_json(data)
+        # 2026-12-05: 中身が空の JSON（題名「【海外事例】。」・本文なし）のまま公開された。空なら作り直し、2回とも空なら止める
+        if not (parts.name and parts.lead and parts.sections):
+            if attempt == 0:
+                log.warning("下書きの中身が空だったので作り直します")
+                continue
+            raise ValueError("下書きの中身（名前・リード・本文）が空でした")
         stray = unsupported_numbers(parts.all_text(), check_source)
         if not stray:
             break

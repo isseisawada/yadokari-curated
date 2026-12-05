@@ -1,0 +1,33 @@
+name: wp-redraft
+
+# 中身が空（題名「【海外事例】。」）など、壊れた下書きを作り直して、WP の投稿を今の状態
+# （公開済み・予約）のまま書き換える（2026-12-05）。番号は審査画面 DRAFTS の #。空白区切りで複数可。
+on:
+  workflow_dispatch:
+    inputs:
+      draft_ids:
+        description: "下書きの番号（空白区切りで複数可）"
+        required: true
+
+jobs:
+  redraft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      WP_USER: ${{ secrets.WP_USER }}
+      WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+      DRAFT_IDS: ${{ inputs.draft_ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[postgres]"
+      - run: |
+          rc=0
+          for id in $DRAFT_IDS; do
+            python -m yadokari.cli wp redraft "$id" || rc=1
+          done
+          exit $rc
