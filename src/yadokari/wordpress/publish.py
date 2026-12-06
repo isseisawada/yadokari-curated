@@ -366,6 +366,39 @@ def refresh_images(config: Config, conn: DbConnection, *, wp: WordPressClient | 
     return out
 
 
+def redraft(config: Config, conn: DbConnection, draft_id: int, *, wp: WordPressClient | None = None,
+            client=None) -> str:
+    """下書きを作り直して、WP の投稿を今の状態（公開済み・予約）のまま書き換える。
+    2026-12-05: 中身が空（題名「【海外事例】。」）のまま公開・予約された記事を直すため。
+    公開済みでも書き換える（push は公開済みを送り直さない）。題名・本文・抜粋・タグ・QUOTE だけを更新する。"""
+    from yadokari.drafting.generate import generate_for
+
+    draft = get_draft(conn, draft_id)
+    if draft is None:
+        raise KeyError(f"下書き {draft_id} がありません")
+    if not draft["wp_post_id"]:
+        raise ValueError("WP にまだ送っていない下書きです（作り直しは審査画面から）")
+    generate_for(config, conn, draft["article_id"], client=client)
+    draft = get_draft(conn, draft_id)
+    own = wp is None
+    wp = wp or WordPressClient(config.wordpress)
+    try:
+        current = wp.get_post(draft["wp_post_id"])
+        tags = json.loads(draft["tags"] or "[]")
+        payload: dict = {"title": draft["title"], "content": draft["body_html"],
+                         "excerpt": draft["excerpt"] or ""}
+        if draft["quote"]:
+            payload["yc_quote"] = draft["quote"]
+        if tags:
+            payload["tags"] = wp.tag_ids(tags, fixed=config.seo.tag_ids)
+        post = wp.update_post(current.id, payload)
+    finally:
+        if own:
+            wp.close()
+    log.info("作り直して WP を更新しました: draft=%s post=%s status=%s", draft_id, post.id, post.status)
+    return f"post {post.id} {post.status} 「{draft['title']}」"
+
+
 def resend(config: Config, conn: DbConnection, *, wp: WordPressClient | None = None,
            fetch=None) -> list[tuple[int, str]]:
     """WP に送ってある公開前の下書きを、今の状態（下書き／予約）のまま全部送り直す。"""

@@ -163,3 +163,19 @@ def test_no_memo_no_direction(config, db):
     llm = FakeLLM(draft_json())
     generate_for(config, db, article_id, client=llm)
     assert "編集部からの方向性" not in llm.calls[0]["messages"][0]["content"]
+
+
+def test_empty_draft_is_retried_then_refused(config, db):
+    """中身が空の JSON（題名「【海外事例】。」）は作り直し、2回とも空なら下書きにしない。2026-12-05"""
+    article_id = add_article(db, status="approved")
+    empty = {k: "" if isinstance(v, str) else [] for k, v in draft_json().items()}
+    llm = FakeLLM(empty, draft_json())
+    d = get_draft(db, generate_for(config, db, article_id, client=llm))
+    assert len(llm.calls) == 2 and "Harper" in d["title"]
+    try:
+        generate_for(config, db, add_article(db, url="https://example.com/b", status="approved"),
+                     client=FakeLLM(empty, empty))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("空の下書きが作れてしまう")

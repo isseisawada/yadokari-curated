@@ -12,6 +12,7 @@ from yadokari.wordpress.publish import (
     ScheduleNotAllowed,
     next_free_slot,
     push,
+    redraft,
     sync,
     to_wp_local,
 )
@@ -378,3 +379,19 @@ def test_evening_slot_today_when_mornings_taken(config):
     now = datetime(2026, 10, 9, 3, 0, tzinfo=UTC)  # JST 10/9 12:00
     taken = {datetime(2026, 10, d, 23, 0, tzinfo=UTC).isoformat() for d in range(9, 31)}
     assert next_free_slot(config, taken, now) == datetime(2026, 10, 9, 7, 0, tzinfo=UTC)
+
+
+def test_redraft_rewrites_a_published_post_keeping_its_status(config, db):
+    """中身が空のまま公開された記事を、作り直して公開のまま書き換える。2026-12-05"""
+    wp = FakeWP()
+    draft_id = _draft(config, db)
+    r = push(config, db, draft_id, wp=wp.client(config), fetch=fake_fetch)
+    wp.posts[r.post_id].update(status="publish", title="【海外事例】。", content="")
+    db.execute("UPDATE drafts SET state = 'published', title = '【海外事例】。' WHERE id = ?", (draft_id,))
+    db.commit()
+    out = redraft(config, db, draft_id, wp=wp.client(config),
+                  client=FakeLLM(draft_json(name="Harper II")))
+    post = wp.posts[r.post_id]
+    assert post["status"] == "publish" and "Harper II" in post["title"] and post["content"]
+    assert "date" not in post and "Harper II" in out
+    assert get_draft(db, draft_id)["state"] == "published"
