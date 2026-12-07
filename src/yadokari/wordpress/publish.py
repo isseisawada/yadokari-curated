@@ -399,6 +399,26 @@ def redraft(config: Config, conn: DbConnection, draft_id: int, *, wp: WordPressC
     return f"post {post.id} {post.status} 「{draft['title']}」"
 
 
+def publish_now(config: Config, conn: DbConnection, draft_id: int, *,
+                wp: WordPressClient | None = None) -> str:
+    """WP で下書きに戻っている投稿を、今の日時で公開し直す（2026-12-07 ユーザー指定: 97358）。"""
+    draft = get_draft(conn, draft_id)
+    if draft is None or not draft["wp_post_id"]:
+        raise ValueError(f"WP に送ってある下書き {draft_id} がありません")
+    own = wp is None
+    wp = wp or WordPressClient(config.wordpress)
+    try:
+        now = datetime.now(UTC).replace(microsecond=0, tzinfo=None).isoformat()
+        post = wp.update_post(draft["wp_post_id"], {"status": "publish", "date_gmt": now})
+    finally:
+        if own:
+            wp.close()
+    mark_pushed(conn, draft_id, wp_post_id=post.id, wp_status=post.status, wp_link=post.link,
+                state="published" if post.status == "publish" else draft["state"], media_id=None)
+    conn.commit()
+    return f"post {post.id} {post.status} {post.link or ''}"
+
+
 def resend(config: Config, conn: DbConnection, *, wp: WordPressClient | None = None,
            fetch=None) -> list[tuple[int, str]]:
     """WP に送ってある公開前の下書きを、今の状態（下書き／予約）のまま全部送り直す。"""
