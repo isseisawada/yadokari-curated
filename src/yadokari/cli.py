@@ -228,7 +228,7 @@ def _print_schedule_check(wp) -> None:
 
 
 def _cmd_wp(cfg, args) -> int:
-    from yadokari.wordpress.publish import push, redraft, refresh_images, resend, sync
+    from yadokari.wordpress.publish import publish_now, push, redraft, refresh_images, resend, sync
 
     if args.action == "check":
         return _wp_check(cfg)
@@ -244,6 +244,12 @@ def _cmd_wp(cfg, args) -> int:
             print(f"post {r.post_id} status={r.status} {r.link or ''}")
             for n in r.notes:
                 print("  ", n)
+            return 0
+        if args.action == "publish":
+            if args.draft_id is None:
+                print("DRAFT_ID を指定してください")
+                return 2
+            print(f"draft {args.draft_id}: {publish_now(cfg, conn, args.draft_id)}")
             return 0
         if args.action == "redraft":
             if args.draft_id is None:
@@ -526,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=_cmd_draft)
 
     p = sub.add_parser("wp", help="WordPress への送信と状態の確認")
-    p.add_argument("action", choices=["check", "push", "sync", "images", "resend", "redraft"])
+    p.add_argument("action", choices=["check", "push", "sync", "images", "resend", "redraft", "publish"])
     p.add_argument("draft_id", type=int, nargs="?")
     p.add_argument("--schedule", action="store_true", help="予約投稿にする（allow_schedule が要る）")
     p.set_defaults(func=_cmd_wp)

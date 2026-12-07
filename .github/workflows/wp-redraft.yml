@@ -1,13 +1,16 @@
 name: wp-redraft
 
 # 中身が空（題名「【海外事例】。」）など、壊れた下書きを作り直して、WP の投稿を今の状態
-# （公開済み・予約）のまま書き換える（2026-12-05）。番号は審査画面 DRAFTS の #。空白区切りで複数可。
+# （公開済み・予約）のまま書き換える（2026-12-05）。action=publish で、下書きに戻っている投稿を公開し直す（2026-12-07）。番号は審査画面 DRAFTS の #。空白区切りで複数可。
 on:
   workflow_dispatch:
     inputs:
       draft_ids:
         description: "下書きの番号（空白区切りで複数可）"
         required: true
+      action:
+        description: "redraft（作り直して書き換え） / publish（下書きに戻っている投稿を今の日時で公開し直す）"
+        default: "redraft"
 
 jobs:
   redraft:
@@ -19,6 +22,7 @@ jobs:
       WP_USER: ${{ secrets.WP_USER }}
       WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
       DRAFT_IDS: ${{ inputs.draft_ids }}
+      ACTION: ${{ inputs.action || 'redraft' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +32,6 @@ jobs:
       - run: |
           rc=0
           for id in $DRAFT_IDS; do
-            python -m yadokari.cli wp redraft "$id" || rc=1
+            python -m yadokari.cli wp "$ACTION" "$id" || rc=1
           done
           exit $rc

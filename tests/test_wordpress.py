@@ -11,6 +11,7 @@ from yadokari.drafting.generate import generate_for
 from yadokari.wordpress.publish import (
     ScheduleNotAllowed,
     next_free_slot,
+    publish_now,
     push,
     redraft,
     sync,
@@ -394,4 +395,14 @@ def test_redraft_rewrites_a_published_post_keeping_its_status(config, db):
     post = wp.posts[r.post_id]
     assert post["status"] == "publish" and "Harper II" in post["title"] and post["content"]
     assert "date" not in post and "Harper II" in out
+    assert get_draft(db, draft_id)["state"] == "published"
+
+
+def test_publish_now_republishes_a_post_with_todays_date(config, db):
+    wp = FakeWP()
+    draft_id = _draft(config, db)
+    r = push(config, db, draft_id, wp=wp.client(config), fetch=fake_fetch)
+    publish_now(config, db, draft_id, wp=wp.client(config))
+    post = wp.posts[r.post_id]
+    assert post["status"] == "publish" and post["date_gmt"].startswith(datetime.now(UTC).date().isoformat())
     assert get_draft(db, draft_id)["state"] == "published"
